@@ -8,6 +8,7 @@ const mongoose = require("mongoose");
 const path = require("path");
 const helmet = require("helmet");
 const cors = require("cors");
+const winston = require("winston"); // [Assignment Week 3] Winston Import kiya
 
 // Constants
 const {
@@ -20,7 +21,14 @@ const {
 } = require("./config/config");
 const { MongoURI } = require("./config/database");
 const MAX_AGE = 1000 * 60 * 60 * 3; // Three hours
-// const IS_PROD = NODE_ENV === "production";
+
+// [Assignment Week 3] Winston Logger Setup[cite: 1]
+const logger = winston.createLogger({
+  transports: [
+    new winston.transports.Console(),
+    new winston.transports.File({ filename: 'security.log' }) // Yeh security.log file banaye ga[cite: 1]
+  ]
+});
 
 // Connecting to Database
 mongoose
@@ -28,8 +36,14 @@ mongoose
     useNewUrlParser: true,
     useCreateIndex: true,
   })
-  .then(() => console.log("MongoDB connected..."))
-  .catch((err) => console.log(err));
+  .then(() => {
+    console.log("MongoDB connected...");
+    logger.info("MongoDB database connected successfully"); // Log entry
+  })
+  .catch((err) => {
+    console.log(err);
+    logger.error(`Database connection error: ${err.message}`); // Error log
+  });
 
 // setting up connect-mongodb-session store
 const mongoDBstore = new MongoDBStore({
@@ -47,7 +61,7 @@ app.use(morgan("dev"));
 // Express-Session
 app.use(
   session({
-    name: COOKIE_NAME, //name to be put in "key" field in postman etc
+    name: COOKIE_NAME, 
     secret: SESS_SECRET,
     resave: true,
     saveUninitialized: false,
@@ -60,20 +74,20 @@ app.use(
   })
 );
 
-app.use(helmet());
+// [Assignment Week 2] Secure HTTP Headers using Helmet[cite: 1]
+app.use(helmet());[cite: 1]
+
+// Middleware to log every security/web request
+app.use((req, res, next) => {
+  logger.info(`Incoming Request: ${req.method} ${req.url} from ${req.ip}`);
+  next();
+});
 
 // Below corsOptions are for Local development
 const corsOptions = {
   origin: "http://localhost:3000",
   credentials: true,
-  optionsSuccessStatus: 200, // some legacy browsers (IE11, various SmartTVs) choke on 204
-};
-
-// Below corsOptions work in deployment as Docker containers
-const corsOptionsProd = {
-  origin: "http://localhost",
-  credentials: true,
-  optionsSuccessStatus: 200, // some legacy browsers (IE11, various SmartTVs) choke on 204
+  optionsSuccessStatus: 200, 
 };
 
 app.use(cors(corsOptions));
@@ -81,12 +95,11 @@ app.use(cors(corsOptions));
 router.get("/", (req, res) => res.send("HELLO FRIEND"));
 
 // API / Routes;
-// Uncomment Below for Development
 IS_PROD
   ? app.use("/sessions-auth-app/api/users", require("./routes/users"))
   : app.use("/api/users", require("./routes/users"));
 
-//Uncomment Below for Production, routes mounted at /sessions-auth-app and not root domain
-// app.use("/api/auth", require("./routes/auth"));
-
-app.listen(PORT, () => console.log(`Server started on http://${HOST}:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Server started on http://${HOST}:${PORT}`);
+  logger.info(`Application started on http://${HOST}:${PORT}`); // [Assignment Week 3 Requirement][cite: 1]
+});
